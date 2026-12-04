@@ -52,10 +52,10 @@
 							</v-list-item>
 						</v-list>
 					</v-menu>
-					<v-menu v-if="tab === 'craft'" offset-y>
+					<v-menu v-if="tab === 'craft'" offset-y :close-on-content-click="false">
 						<template #activator="{ props }">
 							<div class="button flat" v-bind="props">
-								<v-badge v-if="filter !== 0 || craftableOnly" :content="(filter !== 0 ? 1 : 0) + (craftableOnly ? 1 : 0)" color="#5fad1b" floating>
+								<v-badge v-if="filters.length || craftableOnly" :content="filters.length + (craftableOnly ? 1 : 0)" color="#5fad1b" floating>
 									<v-icon>mdi-filter-outline</v-icon>
 								</v-badge>
 								<v-icon v-else>mdi-filter-outline</v-icon>
@@ -68,10 +68,10 @@
 								<v-icon v-if="craftableOnly">mdi-check</v-icon>
 							</v-list-item>
 							<v-divider />
-							<v-list-item v-for="t in schemeFilterTypes" :key="t" v-ripple @click="filter = t">
+							<v-list-item v-for="t in schemeFilterTypes" :key="t" v-ripple @click="toggleFilter(t)">
 								<v-icon>{{ ITEM_TYPE_ICONS[t] }}</v-icon>
 								<span>{{ $t('main.' + ITEM_TYPE_NAME[t]) }}</span>
-								<v-icon v-if="t === filter">mdi-check</v-icon>
+								<v-icon v-if="t === ItemType.ALL ? !filters.length : filters.includes(t)">mdi-check</v-icon>
 							</v-list-item>
 						</v-list>
 					</v-menu>
@@ -191,7 +191,22 @@
 	// plutot que de garder sa colonne, ou il ne resterait qu'une bande vide.
 	const columns = computed(() => columnsLayout.value && bottomExpanded.value)
 	const sort = ref<Sort>(Math.min(parseInt(localStorage.getItem('workshop/sort') || '0', 10), Sort.INGREDIENT_COUNT) as Sort)
-	const filter = ref<number>(parseInt(localStorage.getItem('workshop/filter') || '0', 10))
+	// Types of scheme results to show, several at once; empty means all.
+	// Also reads the former single-type value ("0" for all, "5" for one type).
+	const filters = ref<ItemType[]>((localStorage.getItem('workshop/filter') || '')
+		.split(',')
+		.map(t => parseInt(t, 10))
+		.filter(t => t > 0))
+
+	function toggleFilter(type: ItemType) {
+		if (type === ItemType.ALL) {
+			filters.value = []
+		} else if (filters.value.includes(type)) {
+			filters.value = filters.value.filter(t => t !== type)
+		} else {
+			filters.value = [...filters.value, type]
+		}
+	}
 	const craftableOnly = ref(localStorage.getItem('workshop/craftable') === 'true')
 
 	const tooltipVisible = ref(false)
@@ -260,8 +275,8 @@
 
 	const schemes = computed(() => {
 		let schemes = all_schemes.value
-		if (filter.value !== 0) {
-			schemes = schemes.filter(s => LeekWars.items[s.result].type === filter.value)
+		if (filters.value.length) {
+			schemes = schemes.filter(s => filters.value.includes(LeekWars.items[s.result].type))
 		}
 		if (craftableOnly.value) {
 			schemes = schemes.filter(s => store.getters.scheme_possible(s))
@@ -275,7 +290,7 @@
 	})
 
 	watch(sort, () => localStorage.setItem('workshop/sort', '' + sort.value))
-	watch(filter, () => localStorage.setItem('workshop/filter', '' + filter.value))
+	watch(filters, () => localStorage.setItem('workshop/filter', filters.value.join(',')))
 	watch(craftableOnly, () => localStorage.setItem('workshop/craftable', '' + craftableOnly.value))
 
 	/** Atelier au cran plein sur mobile : l'inventaire n'a plus de place du tout. */
